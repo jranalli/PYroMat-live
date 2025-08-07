@@ -88,6 +88,20 @@ import numpy as np
 from flask import Flask, request
 import sys
 
+from flask_caching import Cache
+cache = Cache(app, config={
+    'CACHE_TYPE': 'memcached',
+    'CACHE_MEMCACHED_SERVERS': ['memcached:11211'],
+    'CACHE_DEFAULT_TIMEOUT': 3600
+})
+
+# # Filesystem caching
+# cache = Cache(app, config={
+#     'CACHE_TYPE': 'filesystem',
+#     'CACHE_DIR': '/tmp/flask_cache',  # or another directory for your cache files
+#     'CACHE_DEFAULT_TIMEOUT': 3600
+# })
+
 __version__ = '0.1'
 
 # ### Helper functions
@@ -1249,11 +1263,16 @@ def saturation():
 # The isoline route computes isolines
 @app.route(f'{PREFIX}/isoline', methods=['POST', 'GET'])
 def isoline():
-    # Read in the request data to an args dict
-    isr = IsolineRequest(request)
-    isr.process_units()
-    isr.process()
-    return isr.output(), 200
+    args = request.get_json() if request.method == 'POST' else request.args
+    cache_key = str(sorted(args.items()))
+    result = cache.get(cache_key)
+    if result is None:
+        isr = IsolineRequest(request)
+        isr.process_units()
+        isr.process()
+        result = isr.output()
+        cache.set(cache_key, result)
+    return result, 200
 
 
 # The info pmgi will return the results of queries (e.g. substance search)
